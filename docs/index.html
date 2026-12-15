@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RegexSafe — AST ReDoS Auditor &amp; Step-Capped NFA Witness Simulator</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-2: #1b2742;
+      --border: #2a3a5e;
+      --text: #e6eefc;
+      --muted: #98a7c7;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --crit: #ef4444;
+      --high: #f97316;
+      --med: #eab308;
+      --info: #38bdf8;
+    }
+    [data-theme="light"] {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-2: #eef2fa;
+      --border: #d5deee;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --ok: #059669;
+      --crit: #dc2626;
+      --high: #ea580c;
+      --med: #ca8a04;
+      --info: #0284c7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 18px 48px; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 1.55rem; letter-spacing: -0.02em; }
+    .brand p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #051320; border-color: var(--accent); }
+    .privacy-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--ok);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .preset-row span { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    .mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab-btn { padding: 6px 14px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; }
+    .tab-btn.active { background: var(--accent); color: #051320; border-color: var(--accent); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 1rem; }
+    input[type="text"], textarea {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9rem;
+    }
+    textarea { min-height: 180px; resize: vertical; font-size: 0.84rem; line-height: 1.48; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 15px;
+    }
+    .kpi .label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi .num { font-size: 1.45rem; font-weight: 800; margin: 3px 0; font-variant-numeric: tabular-nums; }
+    .kpi .sub { font-size: 0.79rem; color: var(--muted); word-break: break-all; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+    }
+    .findings-list { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
+    .finding {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--info);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+    }
+    .finding.critical { border-left-color: var(--crit); }
+    .finding.high { border-left-color: var(--high); }
+    .finding.medium { border-left-color: var(--med); }
+    .finding.info { border-left-color: var(--info); }
+    .f-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+    .sev-tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 5px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #fff;
+    }
+    .sev-tag.critical { background: var(--crit); }
+    .sev-tag.high { background: var(--high); }
+    .sev-tag.medium { background: var(--med); color: #0f172a; }
+    .sev-tag.info { background: var(--info); color: #051320; }
+    .meta { font-size: 0.77rem; color: var(--muted); }
+    .fix { margin-top: 5px; font-size: 0.79rem; color: var(--ok); }
+    pre {
+      margin: 0;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+    }
+    .hidden { display: none; }
+    .toast { font-size: 0.8rem; color: var(--ok); font-weight: 600; min-height: 1.2em; }
+    footer {
+      margin-top: 24px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>RegexSafe <span class="badge">AST ReDoS + Step-Capped NFA · 100% Offline</span></h1>
+        <p id="subtitle">Zero-Upload Catastrophic-Backtracking Auditor, Evil Witness Simulator (50k Step Cap) &amp; Codebase Scanner</p>
+      </div>
+      <div class="toolbar">
+        <button id="btnLang" type="button">中文 / EN</button>
+        <button id="btnTheme" type="button">Light / Dark</button>
+        <button id="btnCopyMd" type="button">Copy PR Markdown</button>
+        <button id="btnRun" class="primary" type="button">Analyze Safely</button>
+      </div>
+    </header>
+
+    <div class="privacy-bar" id="privacyBar">
+      100% browser-local AST analysis + step-capped NFA simulation (max 50,000 steps — guaranteed zero browser freeze, zero external CDNs, zero data uploads).
+    </div>
+
+    <div class="preset-row">
+      <span data-i18n="presetsLabel">1-Click Presets:</span>
+      <button type="button" data-preset="exponentialBomb" id="preBomb">Classic (a+)+$ Exponential Bomb</button>
+      <button type="button" data-preset="overlappingEmail" id="preEmail">Overlapping Email ReDoS</button>
+      <button type="button" data-preset="polynomialWildcard" id="prePoly">Polynomial .*.*= Wildcard</button>
+      <button type="button" data-preset="safeIsoDate" id="preSafe">Safe Linear ISO Date (0 Risk)</button>
+      <button type="button" data-preset="multiFileSource" id="preScan">Multi-File JS/Py Source Scan</button>
+    </div>
+
+    <div class="mode-tabs" id="modeTabs">
+      <button class="tab-btn active" data-mode="check" type="button" data-i18n="tabCheck">Single Regex Audit &amp; NFA Curve</button>
+      <button class="tab-btn" data-mode="scan" type="button" data-i18n="tabScan">JS / Python Source Scanner</button>
+    </div>
+
+    <section class="card" id="panelCheck">
+      <h2 data-i18n="patLabel">Regular Expression Input</h2>
+      <input id="inpPattern" type="text" spellcheck="false" aria-label="Regular expression pattern" />
+    </section>
+
+    <section class="card hidden" id="panelScan">
+      <h2 data-i18n="srcLabel">JavaScript / TypeScript / Python Source Input</h2>
+      <textarea id="txtSource" spellcheck="false" aria-label="Source code to scan for ReDoS"></textarea>
+    </section>
+
+    <div class="toast" id="toast"></div>
+
+    <section class="kpi-grid" id="kpiCheck">
+      <div class="kpi">
+        <div class="label" data-i18n="kpiComp">Static AST Complexity</div>
+        <div class="num" id="kpiCompVal">--</div>
+        <div class="sub" id="kpiCompSub">--</div>
+      </div>
+      <div class="kpi">
+        <div class="label" data-i18n="kpiNfa">Empirical NFA Steps (Cap 50k)</div>
+        <div class="num" id="kpiNfaVal">--</div>
+        <div class="sub" id="kpiNfaSub">--</div>
+      </div>
+      <div class="kpi">
+        <div class="label" data-i18n="kpiScore">Safety Score</div>
+        <div class="num" id="kpiScoreVal">--</div>
+        <div class="sub" id="kpiScoreSub">--</div>
+      </div>
+      <div class="kpi">
+        <div class="label" data-i18n="kpiWit">Synthesized Attack Witness</div>
+        <div class="num" style="font-size:1.05rem" id="kpiWitVal">--</div>
+        <div class="sub" id="kpiWitSub">--</div>
+      </div>
+    </section>
+
+    <div class="grid-2" id="visualCheck">
+      <section class="card">
+        <h2 data-i18n="chartTitle">Step-Capped NFA Backtracking Curve (n vs Steps)</h2>
+        <div id="chartCurve"></div>
+      </section>
+      <section class="card">
+        <h2 data-i18n="rewriteTitle">Suggested Safe Linear-Time Rewrite</h2>
+        <pre id="rewriteBox"></pre>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2 data-i18n="findingsTitle">Audit Findings</h2>
+      <div class="findings-list" id="findingsList"></div>
+    </section>
+
+    <footer>
+      <div>RegexSafe · MIT License · Zero-CDN Offline AST ReDoS Workbench</div>
+      <div>
+        <a href="https://zoupeng-ai.github.io/openapiguard/" target="_blank" rel="noopener">OpenAPIGuard</a> ·
+        <a href="https://zoupeng-ai.github.io/migratesafe/" target="_blank" rel="noopener">MigrateSafe</a> ·
+        <a href="https://zoupeng-ai.github.io/envdoctor/" target="_blank" rel="noopener">EnvDoctor</a> ·
+        <a href="https://zoupeng-ai.github.io/" target="_blank" rel="noopener">All Tools Hub</a>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { analyzeRegex } from './assets/analyzer.mjs';
+    import { simulateRedosCurve } from './assets/simulator.mjs';
+    import {
+      scanSourceText,
+      formatCheckMarkdown,
+      formatScanMarkdown,
+      PRESETS,
+    } from './assets/scanner.mjs';
+
+    const I18N = {
+      en: {
+        subtitle: 'Zero-Upload Catastrophic-Backtracking Auditor, Evil Witness Simulator (50k Step Cap) & Codebase Scanner',
+        privacyBar: '100% browser-local AST analysis + step-capped NFA simulation (max 50,000 steps — guaranteed zero browser freeze, zero external CDNs, zero data uploads).',
+        presetsLabel: '1-Click Presets:',
+        tabCheck: 'Single Regex Audit & NFA Curve',
+        tabScan: 'JS / Python Source Scanner',
+        patLabel: 'Regular Expression Input',
+        srcLabel: 'JavaScript / TypeScript / Python Source Input',
+        kpiComp: 'Static AST Complexity',
+        kpiNfa: 'Empirical NFA Steps (Cap 50k)',
+        kpiScore: 'Safety Score',
+        kpiWit: 'Synthesized Attack Witness',
+        chartTitle: 'Step-Capped NFA Backtracking Curve (n vs Steps)',
+        rewriteTitle: 'Suggested Safe Linear-Time Rewrite',
+        findingsTitle: 'Audit Findings',
+        btnRun: 'Analyze Safely',
+        btnCopyMd: 'Copy PR Markdown',
+        cleanPass: 'Safe linear-time regex! Zero ReDoS or structural defects detected.',
+      },
+      zh: {
+        subtitle: '零上传正则 AST 静态 ReDoS 审计、步数封顶 NFA 攻击样本仿真与源码批量扫描台',
+        privacyBar: '100% 浏览器本地 AST 解析与 50,000 步封顶 NFA 回溯仿真 — 绝不卡死浏览器、零外部 CDN、零源码上传。',
+        presetsLabel: '一键演示样本：',
+        tabCheck: '单条正则审计与 NFA 曲线',
+        tabScan: 'JS / Python 源码批量扫描',
+        patLabel: '正则表达式输入',
+        srcLabel: 'JavaScript / TypeScript / Python 源码输入',
+        kpiComp: '静态 AST 复杂度判定',
+        kpiNfa: '实测 NFA 回溯步数（封顶 50k）',
+        kpiScore: '安全评分',
+        kpiWit: '自动合成攻击见证样本',
+        chartTitle: '步数封顶 NFA 回溯增长曲线（长度 n vs 步数）',
+        rewriteTitle: '推荐安全线性时间改写',
+        findingsTitle: '审计风险清单',
+        btnRun: '安全分析',
+        btnCopyMd: '复制 PR Markdown',
+        cleanPass: '安全线性时间正则！未发现 ReDoS 灾难性回溯或结构缺陷。',
+      },
+    };
+
+    let lang = 'en';
+    let mode = 'check';
+    let lastMarkdown = '';
+    const $ = (id) => document.getElementById(id);
+
+    function applyI18n() {
+      const d = I18N[lang];
+      $('subtitle').textContent = d.subtitle;
+      $('privacyBar').textContent = d.privacyBar;
+      $('btnRun').textContent = d.btnRun;
+      $('btnCopyMd').textContent = d.btnCopyMd;
+      $('preBomb').textContent = lang === 'zh' ? PRESETS.exponentialBomb.labelZh : PRESETS.exponentialBomb.labelEn;
+      $('preEmail').textContent = lang === 'zh' ? PRESETS.overlappingEmail.labelZh : PRESETS.overlappingEmail.labelEn;
+      $('prePoly').textContent = lang === 'zh' ? PRESETS.polynomialWildcard.labelZh : PRESETS.polynomialWildcard.labelEn;
+      $('preSafe').textContent = lang === 'zh' ? PRESETS.safeIsoDate.labelZh : PRESETS.safeIsoDate.labelEn;
+      $('preScan').textContent = lang === 'zh' ? PRESETS.multiFileSource.labelZh : PRESETS.multiFileSource.labelEn;
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const k = el.getAttribute('data-i18n');
+        if (d[k]) el.textContent = d[k];
+      });
+    }
+
+    function setMode(nextMode) {
+      mode = nextMode;
+      document.querySelectorAll('#modeTabs .tab-btn').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-mode') === mode);
+      });
+      $('panelCheck').classList.toggle('hidden', mode !== 'check');
+      $('panelScan').classList.toggle('hidden', mode !== 'scan');
+      $('kpiCheck').classList.toggle('hidden', mode !== 'check');
+      $('visualCheck').classList.toggle('hidden', mode !== 'check');
+    }
+
+    function renderCurveSvg(sim) {
+      const pts = sim.points;
+      const w = 500;
+      const h = 190;
+      const padL = 58;
+      const padR = 24;
+      const padT = 18;
+      const padB = 34;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const maxSteps = Math.max(100, sim.peakSteps);
+
+      const coords = pts.map((p, idx) => {
+        const x = padL + (pts.length > 1 ? (idx / (pts.length - 1)) * plotW : plotW / 2);
+        const y = padT + plotH - (p.steps / maxSteps) * plotH;
+        return { ...p, x, y };
+      });
+
+      const poly = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+      const stroke = sim.empiricalClass === 'EXPONENTIAL' ? '#ef4444' : sim.empiricalClass === 'POLYNOMIAL' ? '#f97316' : '#34d399';
+
+      const dots = coords
+        .map(
+          (c) => `
+          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="5" fill="${stroke}" />
+          <text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" fill="currentColor" font-size="10" font-weight="700">${c.steps}${c.capped ? '+' : ''}</text>
+          <text x="${c.x.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="currentColor" font-size="11">n=${c.n}</text>
+        `
+        )
+        .join('');
+
+      $('chartCurve').innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="NFA Step Growth Curve">
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="currentColor" stroke-opacity="0.3" />
+          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="currentColor" stroke-opacity="0.3" />
+          <text x="${padL - 8}" y="${padT + 8}" text-anchor="end" fill="currentColor" font-size="10">${maxSteps}</text>
+          <text x="${padL - 8}" y="${padT + plotH}" text-anchor="end" fill="currentColor" font-size="10">0</text>
+          <polyline fill="none" stroke="${stroke}" stroke-width="3" points="${poly}" />
+          ${dots}
+        </svg>`;
+    }
+
+    function renderFindings(findings) {
+      const list = $('findingsList');
+      list.textContent = '';
+      if (!findings.length) {
+        const ok = document.createElement('div');
+        ok.className = 'finding info';
+        ok.style.borderLeftColor = '#34d399';
+        ok.textContent = I18N[lang].cleanPass;
+        list.appendChild(ok);
+        return;
+      }
+
+      for (const f of findings) {
+        const box = document.createElement('div');
+        box.className = `finding ${f.severity}`;
+
+        const top = document.createElement('div');
+        top.className = 'f-top';
+
+        const left = document.createElement('div');
+        const tag = document.createElement('span');
+        tag.className = `sev-tag ${f.severity}`;
+        tag.textContent = `${f.ruleId} · ${f.severity}`;
+        left.appendChild(tag);
+
+        const strong = document.createElement('strong');
+        strong.textContent = ` ${f.title}`;
+        left.appendChild(strong);
+
+        const right = document.createElement('span');
+        right.className = 'meta';
+        right.textContent = f.file ? `${f.file}:${f.line} · /${f.pattern}/` : f.complexity;
+
+        top.appendChild(left);
+        top.appendChild(right);
+        box.appendChild(top);
+
+        const detail = document.createElement('div');
+        detail.className = 'meta';
+        detail.textContent = f.detail;
+        box.appendChild(detail);
+
+        const fix = document.createElement('div');
+        fix.className = 'fix';
+        fix.textContent = `Fix: ${f.remediation}`;
+        box.appendChild(fix);
+
+        list.appendChild(box);
+      }
+    }
+
+    function runNow() {
+      if (mode === 'check') {
+        const pat = $('inpPattern').value;
+        const analysis = analyzeRegex(pat);
+        const sim = simulateRedosCurve(pat, { analysis });
+        lastMarkdown = formatCheckMarkdown(analysis, sim);
+
+        $('kpiCompVal').textContent = analysis.complexity;
+        $('kpiCompSub').textContent = `${analysis.summary.total} finding(s) (${analysis.summary.critical} crit / ${analysis.summary.high} high)`;
+        $('kpiNfaVal').textContent = `${sim.peakSteps}${sim.anyCapped ? '+' : ''} (${sim.empiricalClass})`;
+        $('kpiNfaSub').textContent = `Growth ratio ${sim.growthRatio}x across n=4..20`;
+        $('kpiScoreVal').textContent = `${analysis.score}/100 (Grade ${analysis.grade})`;
+        $('kpiScoreSub').textContent = analysis.findings.length ? 'ReDoS / regex risk detected' : 'Linear-time safe';
+        $('kpiWitVal').textContent = sim.witnessPreview;
+        $('kpiWitSub').textContent = `Elapsed (n=20): ${sim.points[sim.points.length - 1].elapsedMs} ms`;
+
+        renderCurveSvg(sim);
+        $('rewriteBox').textContent = analysis.safeRewrite;
+        renderFindings(analysis.findings);
+      } else {
+        const scan = scanSourceText($('txtSource').value, 'pasted_source.js');
+        lastMarkdown = formatScanMarkdown(scan);
+        renderFindings(scan.findings);
+      }
+    }
+
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = PRESETS[btn.getAttribute('data-preset')];
+        if (!p) return;
+        setMode(p.mode);
+        if (p.mode === 'check') $('inpPattern').value = p.pattern;
+        else $('txtSource').value = p.source;
+        runNow();
+      });
+    });
+
+    $('modeTabs').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-mode]');
+      if (!btn) return;
+      setMode(btn.getAttribute('data-mode'));
+      runNow();
+    });
+
+    $('btnRun').addEventListener('click', runNow);
+    $('inpPattern').addEventListener('input', runNow);
+    $('txtSource').addEventListener('input', runNow);
+
+    $('btnLang').addEventListener('click', () => {
+      lang = lang === 'en' ? 'zh' : 'en';
+      applyI18n();
+      runNow();
+    });
+
+    $('btnTheme').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+    });
+
+    $('btnCopyMd').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(lastMarkdown);
+        $('toast').textContent = lang === 'zh' ? '已复制 PR Markdown 报告。' : 'PR Markdown report copied to clipboard.';
+        setTimeout(() => { $('toast').textContent = ''; }, 2400);
+      } catch {
+        $('toast').textContent = 'Clipboard unavailable.';
+      }
+    });
+
+    applyI18n();
+    $('inpPattern').value = PRESETS.exponentialBomb.pattern;
+    $('txtSource').value = PRESETS.multiFileSource.source;
+    runNow();
+  </script>
+</body>
+</html>

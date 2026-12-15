@@ -1,0 +1,29 @@
+{
+  "name": "regexsafe",
+  "version": "1.0.0",
+  "description": "Zero-upload AST-based ReDoS catastrophic-backtracking auditor, step-capped NFA witness simulator & codebase scanner",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "regexsafe": "./bin/regexsafe.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node bin/regexsafe.mjs demo",
+    "sync-docs": "mkdir -p docs/assets && cp src/analyzer.mjs src/simulator.mjs src/scanner.mjs docs/assets/"
+  },
+  "keywords": [
+    "redos",
+    "regex",
+    "ast",
+    "nfa",
+    "backtracking",
+    "security",
+    "static-analysis",
+    "offline"
+  ],
+  "author": "zoupeng-ai"
+}
